@@ -4,9 +4,15 @@ media/*
 !media/.gitkeep
 !media/Filmi/
 !media/Filmi/.gitkeep
+media/Filmi/**
+!media/Filmi/.gitkeep
 !media/Serije/
 !media/Serije/.gitkeep
+media/Serije/**
+!media/Serije/.gitkeep
 !media/Ostalo/
+!media/Ostalo/.gitkeep
+media/Ostalo/**
 !media/Ostalo/.gitkeep
 .DS_Store
 *.log
