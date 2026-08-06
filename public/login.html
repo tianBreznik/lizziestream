@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>lizziestream — login</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="login-body">
+  <div class="login-bg" aria-hidden="true">
+    <div class="login-bg-line">
+      <span style="color:#FF6B8A">l</span><span style="color:#FF9F43">i</span><span style="color:#FFD93D">z</span><span style="color:#6BCB77">z</span><span style="color:#4D96FF">i</span><span style="color:#C77DFF">e</span>
+    </div>
+    <div class="login-bg-line login-bg-stream">
+      <span style="color:#FF6BCB">s</span><span style="color:#4ECDC4">t</span><span style="color:#95E06C">r</span><span style="color:#FFE66D">e</span><span style="color:#FF8C42">a</span><span style="color:#A66CFF">m</span>
+    </div>
+  </div>
+  <div class="login-anime" id="login-anime" aria-hidden="true"></div>
+  <main class="login">
+    <div class="login-blinks" aria-hidden="true">
+      <img src="/icons/blink_SPIRIT.gif" alt="" width="126" height="25" />
+      <img src="/icons/blink_wanderer.gif" alt="" width="168" height="25" />
+    </div>
+    <p class="login-error" hidden></p>
+    <form method="post" action="/login">
+      <label>
+        password
+        <input type="password" name="password" autofocus required />
+      </label>
+      <button type="submit">enter</button>
+    </form>
+  </main>
+  <script src="/login.js"></script>
+</body>
+</html>

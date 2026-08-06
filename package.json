@@ -1,0 +1,18 @@
+{
+  "name": "lizziestream",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Private minimal file browser + video player",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "express": "^5.1.0"
+  }
+}

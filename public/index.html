@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>lizziestream</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">lizziestream</a>
+    <form method="post" action="/logout">
+      <button type="submit" class="linkish">logout</button>
+    </form>
+  </header>
+
+  <main class="layout">
+    <section class="browser" id="browser" aria-label="file browser"></section>
+    <section class="player-pane is-empty" id="player-pane">
+      <div class="player-active">
+        <div class="player-bar">
+          <div class="player-meta" id="now-playing"></div>
+          <button type="button" class="linkish" id="btn-close" title="Close">close</button>
+        </div>
+        <video id="player" controls playsinline></video>
+        <div class="player-tools" id="player-tools">
+          <label>
+            subtitles
+            <select id="sub-select">
+              <option value="">off</option>
+            </select>
+          </label>
+          <label>
+            speed
+            <select id="speed-select">
+              <option value="0.5">0.5×</option>
+              <option value="0.75">0.75×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.25">1.25×</option>
+              <option value="1.5">1.5×</option>
+              <option value="1.75">1.75×</option>
+              <option value="2">2×</option>
+            </select>
+          </label>
+          <button type="button" id="btn-back" title="Back 10 seconds">−10s</button>
+          <button type="button" id="btn-fwd" title="Forward 10 seconds">+10s</button>
+          <button type="button" id="btn-fullscreen" title="Fullscreen">fullscreen</button>
+        </div>
+        <p class="hint" id="player-hint" hidden></p>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

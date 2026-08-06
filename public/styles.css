@@ -1,0 +1,377 @@
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --text: #000000;
+  --muted: #666666;
+  --line: #dddddd;
+  --select: #0a64e8;
+  --select-text: #ffffff;
+  --folder: #4a90e2;
+  --link: #0000ee;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.4 "Comic Sans MS", "Comic Sans", "Chalkboard SE", "Comic Neue", cursive;
+  height: 100%;
+}
+
+a {
+  color: var(--link);
+}
+
+.top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 12px 16px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  font-family: "Comic Sans MS", "Comic Sans", "Chalkboard SE", "Comic Neue", cursive;
+  font-weight: 700;
+  font-size: 22px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.linkish {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--link);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.layout {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  height: calc(100vh - 49px);
+  min-height: 0;
+}
+
+.browser {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: min(60vw, 720px);
+  border-right: 1px solid var(--line);
+}
+
+.column {
+  flex: 0 0 220px;
+  width: 220px;
+  border-right: 1px solid var(--line);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.column:last-child {
+  border-right: 0;
+}
+
+.column ul {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item:hover {
+  background: #f3f3f3;
+}
+
+.item.selected {
+  background: var(--select);
+  color: var(--select-text);
+}
+
+.icon {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  display: block;
+  object-fit: contain;
+  image-rendering: auto;
+}
+
+.item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-emoji {
+  flex: 0 0 15px;
+  width: 15px;
+  height: 15px;
+  display: block;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.empty {
+  padding: 12px 10px;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.player-pane {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #fff;
+}
+
+.player-pane.is-empty .player-active {
+  display: none;
+}
+
+.player-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.player-meta {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+#player {
+  width: 100%;
+  max-height: min(58vh, 640px);
+  background: #111;
+  vertical-align: top;
+}
+
+.player-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  font-size: 13px;
+}
+
+.player-tools label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.player-tools select,
+.player-tools button {
+  font: inherit;
+  padding: 2px 6px;
+}
+
+.player-tools button {
+  cursor: pointer;
+  background: #fff;
+  border: 1px solid #999;
+}
+
+.player-tools button:hover {
+  background: #f3f3f3;
+}
+
+video::cue {
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-family: "Comic Sans MS", "Comic Sans", "Chalkboard SE", "Comic Neue", cursive;
+  font-size: 1.05em;
+  line-height: 1.35;
+}
+
+.hint {
+  color: var(--muted);
+  margin: 0;
+  font-size: 14px;
+}
+
+.login-body {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  min-height: 100vh;
+  overflow: hidden;
+}
+
+.login-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  user-select: none;
+  font-family: "Comic Sans MS", "Comic Sans", "Chalkboard SE", "Comic Neue", cursive;
+  font-weight: 700;
+  font-size: clamp(8rem, 36vw, 28rem);
+  line-height: 0.88;
+  letter-spacing: 0;
+  text-align: center;
+  opacity: 0.8;
+  padding: 0;
+  overflow: hidden;
+}
+
+.login-bg-line {
+  display: flex;
+  justify-content: center;
+  width: max-content;
+}
+
+.login-bg-stream {
+  transform: translateX(-1vw);
+}
+
+.login-bg span {
+  display: inline-block;
+}
+
+.login-anime {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.login-anime img {
+  position: absolute;
+  image-rendering: auto;
+  opacity: 0.95;
+  transform-origin: center center;
+}
+
+.login {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: 24px 16px;
+  text-align: center;
+}
+
+.login-blinks {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.login-blinks img {
+  display: block;
+  image-rendering: auto;
+}
+
+.login-error {
+  color: #b00000;
+  margin: 0;
+}
+
+.login-error[hidden] {
+  display: none;
+}
+
+.login form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(260px, 100%);
+}
+
+.login label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.login input {
+  font: inherit;
+  padding: 4px 6px;
+  border: 1px solid #999;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.login button {
+  font: inherit;
+  width: fit-content;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+@media (max-width: 720px) {
+  .layout {
+    flex-direction: column;
+    height: auto;
+    min-height: calc(100vh - 49px);
+  }
+
+  .browser {
+    flex: 0 0 auto;
+    max-width: none;
+    width: 100%;
+    max-height: 40vh;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .column {
+    max-height: 40vh;
+  }
+
+  #player {
+    max-height: 42vh;
+  }
+}

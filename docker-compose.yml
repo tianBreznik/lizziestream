@@ -1,0 +1,26 @@
+services:
+  app:
+    build: .
+    container_name: lizziestream
+    restart: unless-stopped
+    environment:
+      PORT: 3000
+      MEDIA_ROOT: /media
+      PASSWORD: ${PASSWORD:-changeme}
+      SECURE_COOKIES: ${SECURE_COOKIES:-true}
+    volumes:
+      - ${MEDIA_PATH:-./media}:/media:ro
+    ports:
+      - "${HOST_PORT:-3000}:3000"
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: lizziestream-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+    depends_on:
+      - app
+    profiles:
+      - tunnel
