@@ -18,10 +18,13 @@ loadEnvFile(path.join(__dirname, "..", ".env"));
 
 const PORT = Number(process.env.PORT) || 3000;
 const MEDIA_ROOT = path.resolve(process.env.MEDIA_ROOT || path.join(__dirname, "..", "media"));
+const PIN = process.env.PIN || "";
 const PASSWORD = process.env.PASSWORD || "changeme";
+const SECRET = PIN || PASSWORD;
 const AUTH_COOKIE = "lizzie_auth";
-const TOKEN = crypto.createHmac("sha256", "lizziestream").update(PASSWORD).digest("hex");
+const TOKEN = crypto.createHmac("sha256", "lizziestream").update(SECRET).digest("hex");
 const PUBLIC_DIR = path.join(__dirname, "..", "public");
+const PIN_LENGTH = /^\d{4,8}$/.test(SECRET) ? SECRET.length : 4;
 
 const app = express();
 app.disable("x-powered-by");
@@ -45,7 +48,7 @@ function loadEnvFile(filePath) {
     ) {
       value = value.slice(1, -1);
     }
-    if (process.env[key] === undefined) process.env[key] = value;
+    process.env[key] = value;
   }
 }
 
@@ -69,10 +72,11 @@ function requireAuth(req, res, next) {
 
 function sendLogin(res, { error = false, status = 200 } = {}) {
   let html = fs.readFileSync(path.join(PUBLIC_DIR, "login.html"), "utf8");
+  html = html.replace('data-pin-length="4"', `data-pin-length="${PIN_LENGTH}"`);
   if (error) {
     html = html.replace(
-      '<p class="login-error" hidden></p>',
-      '<p class="login-error">wrong password</p>'
+      '<p class="login-error" id="login-error" hidden>napačen pin 🥺</p>',
+      '<p class="login-error" id="login-error">napačen pin 🥺</p>'
     );
   }
   res.status(status).type("html").send(html);
@@ -85,7 +89,7 @@ app.get("/login", (req, res) => {
 
 app.post("/login", (req, res) => {
   const password = String(req.body.password || "");
-  if (password !== PASSWORD) {
+  if (password !== SECRET) {
     return sendLogin(res, { error: true, status: 401 });
   }
   res.cookie(AUTH_COOKIE, TOKEN, {

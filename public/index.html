@@ -8,45 +8,80 @@
 </head>
 <body>
   <header class="top">
-    <a class="brand" href="/">lizziestream</a>
+    <a class="brand" href="/" aria-label="lizziestream">
+      <span class="brand-letter" style="--i:0;color:#FF6B8A">l</span><span class="brand-letter" style="--i:1;color:#FF9F43">i</span><span class="brand-letter" style="--i:2;color:#FFD93D">z</span><span class="brand-letter" style="--i:3;color:#6BCB77">z</span><span class="brand-letter" style="--i:4;color:#4D96FF">i</span><span class="brand-letter" style="--i:5;color:#C77DFF">e</span><span class="brand-letter" style="--i:6;color:#FF6BCB">s</span><span class="brand-letter" style="--i:7;color:#4ECDC4">t</span><span class="brand-letter" style="--i:8;color:#95E06C">r</span><span class="brand-letter" style="--i:9;color:#FFE66D">e</span><span class="brand-letter" style="--i:10;color:#FF8C42">a</span><span class="brand-letter" style="--i:11;color:#A66CFF">m</span>
+    </a>
     <form method="post" action="/logout">
-      <button type="submit" class="linkish">logout</button>
+      <button type="submit" class="linkish">konec</button>
     </form>
   </header>
+  <div class="top-divider" role="presentation" aria-hidden="true"></div>
 
   <main class="layout">
     <section class="browser" id="browser" aria-label="file browser"></section>
     <section class="player-pane is-empty" id="player-pane">
-      <div class="player-active">
-        <div class="player-bar">
-          <div class="player-meta" id="now-playing"></div>
-          <button type="button" class="linkish" id="btn-close" title="Close">close</button>
+      <div class="player-active wmp">
+        <div class="wmp-top">
+          <div class="wmp-title" id="now-playing"></div>
+          <button type="button" class="wmp-close" id="btn-close" title="Close">zapri</button>
         </div>
-        <video id="player" controls playsinline></video>
-        <div class="player-tools" id="player-tools">
-          <label>
-            subtitles
-            <select id="sub-select">
-              <option value="">off</option>
-            </select>
-          </label>
-          <label>
-            speed
-            <select id="speed-select">
-              <option value="0.5">0.5×</option>
-              <option value="0.75">0.75×</option>
-              <option value="1" selected>1×</option>
-              <option value="1.25">1.25×</option>
-              <option value="1.5">1.5×</option>
-              <option value="1.75">1.75×</option>
-              <option value="2">2×</option>
-            </select>
-          </label>
-          <button type="button" id="btn-back" title="Back 10 seconds">−10s</button>
-          <button type="button" id="btn-fwd" title="Forward 10 seconds">+10s</button>
-          <button type="button" id="btn-fullscreen" title="Fullscreen">fullscreen</button>
+        <div class="wmp-stage">
+          <video id="player" playsinline></video>
         </div>
-        <p class="hint" id="player-hint" hidden></p>
+        <div class="wmp-seek-row">
+          <input
+            type="range"
+            class="wmp-seek"
+            id="seek"
+            min="0"
+            max="1000"
+            value="0"
+            step="1"
+            aria-label="Seek"
+          />
+        </div>
+        <div class="wmp-bar">
+          <div class="wmp-transport">
+            <button type="button" class="wmp-btn" id="btn-back" title="Back 10 seconds">−10</button>
+            <button type="button" class="wmp-play" id="btn-play" title="Play / Pause" aria-label="Play">
+              <span class="wmp-play-icon" id="play-icon">▶</span>
+            </button>
+            <button type="button" class="wmp-btn" id="btn-fwd" title="Forward 10 seconds">+10</button>
+            <label class="wmp-vol" title="Volume">
+              <span class="wmp-vol-icon" aria-hidden="true">♪</span>
+              <input type="range" id="volume" min="0" max="1" step="0.01" value="1" aria-label="Volume" />
+            </label>
+            <button type="button" class="wmp-fs" id="btn-fullscreen" title="Fullscreen" aria-label="Fullscreen">
+              <svg class="wmp-fs-enter" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <path fill="currentColor" d="M2 6V2h4v1.5H3.5V6H2zm8-4h4v4h-1.5V3.5H10V2zM2 10h1.5v2.5H6V14H2v-4zm10.5 2.5V10H14v4h-4v-1.5h2.5z"/>
+              </svg>
+              <svg class="wmp-fs-exit" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <path fill="currentColor" d="M6 2H4.5v3.5H1V7h5V2zm5.5 3.5V2H10v5h5V5.5h-3.5zM4.5 10.5H1V12h3.5V15H6v-4.5H4.5zM10 10.5V15h1.5v-3.5H15V10h-5z"/>
+              </svg>
+            </button>
+          </div>
+          <div class="wmp-extras" id="player-tools">
+            <p class="hint wmp-hint" id="player-hint" hidden></p>
+            <label>
+              cc
+              <select id="sub-select">
+                <option value="">off</option>
+              </select>
+            </label>
+            <label>
+              speed
+              <select id="speed-select">
+                <option value="0.5">0.5×</option>
+                <option value="0.75">0.75×</option>
+                <option value="1" selected>1×</option>
+                <option value="1.25">1.25×</option>
+                <option value="1.5">1.5×</option>
+                <option value="1.75">1.75×</option>
+                <option value="2">2×</option>
+              </select>
+            </label>
+          </div>
+        </div>
       </div>
     </section>
   </main>

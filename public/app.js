@@ -5,8 +5,12 @@ const nowPlaying = document.getElementById("now-playing");
 const playerHint = document.getElementById("player-hint");
 const subSelect = document.getElementById("sub-select");
 const speedSelect = document.getElementById("speed-select");
+const seek = document.getElementById("seek");
+const volume = document.getElementById("volume");
 const btnBack = document.getElementById("btn-back");
 const btnFwd = document.getElementById("btn-fwd");
+const btnPlay = document.getElementById("btn-play");
+const playIcon = document.getElementById("play-icon");
 const btnFullscreen = document.getElementById("btn-fullscreen");
 const btnClose = document.getElementById("btn-close");
 
@@ -17,6 +21,8 @@ let selected = [];
 
 const REMUX_EXTS = new Set(["mkv", "mov", "avi", "ts", "m2ts", "wmv", "flv"]);
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const SEEK_MAX = 1000;
+let seekDragging = false;
 
 /** @type {ReturnType<typeof setInterval> | null} */
 let hlsPoll = null;
@@ -160,13 +166,71 @@ function hidePlayer() {
   player.load();
   player.playbackRate = 1;
   speedSelect.value = "1";
+  seek.value = "0";
+  paintSeek(0);
   playerPane.classList.add("is-empty");
   nowPlaying.textContent = "";
   playerHint.hidden = true;
+  syncPlayButton();
 }
 
 function showPlayer() {
   playerPane.classList.remove("is-empty");
+  syncPlayButton();
+}
+
+function syncPlayButton() {
+  const paused = player.paused || !player.src;
+  btnPlay.classList.toggle("is-paused", paused);
+  playIcon.textContent = paused ? "▶" : "❚❚";
+  btnPlay.title = paused ? "Play" : "Pause";
+}
+
+function syncSeekBar() {
+  if (seekDragging) return;
+  const dur = player.duration;
+  if (!Number.isFinite(dur) || dur <= 0) {
+    seek.value = "0";
+    paintSeek(0);
+    return;
+  }
+  const ratio = player.currentTime / dur;
+  seek.value = String(Math.round(ratio * SEEK_MAX));
+  paintSeek(ratio);
+}
+
+function paintSeek(ratio) {
+  const pct = Math.max(0, Math.min(100, ratio * 100));
+  seek.style.background = `linear-gradient(90deg, #6ec8f0 0%, #3aa8e0 ${pct}%, #d0d0d0 ${pct}%, #e8e8e8 100%)`;
+}
+
+function seekFromBar() {
+  const dur = player.duration;
+  if (!Number.isFinite(dur) || dur <= 0) return;
+  const ratio = Number(seek.value) / SEEK_MAX;
+  player.currentTime = ratio * dur;
+  paintSeek(ratio);
+}
+
+function togglePlay() {
+  if (playerPane.classList.contains("is-empty")) return;
+  if (player.paused) player.play().catch(() => {});
+  else player.pause();
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) {
+    document.exitFullscreen?.();
+  } else {
+    (player.requestFullscreen || player.webkitEnterFullscreen)?.call(player);
+  }
+}
+
+function syncFullscreenButton() {
+  const active = Boolean(document.fullscreenElement);
+  btnFullscreen.classList.toggle("is-fullscreen", active);
+  btnFullscreen.title = active ? "Exit fullscreen" : "Fullscreen";
+  btnFullscreen.setAttribute("aria-label", active ? "Exit fullscreen" : "Fullscreen");
 }
 
 function setHint(text) {
@@ -385,14 +449,38 @@ speedSelect.addEventListener("change", () => {
 
 btnBack.addEventListener("click", () => seekBy(-10));
 btnFwd.addEventListener("click", () => seekBy(10));
+btnPlay.addEventListener("click", () => togglePlay());
+btnFullscreen.addEventListener("click", () => toggleFullscreen());
 btnClose.addEventListener("click", () => hidePlayer());
-btnFullscreen.addEventListener("click", () => {
-  if (document.fullscreenElement) {
-    document.exitFullscreen?.();
-  } else {
-    (player.requestFullscreen || player.webkitEnterFullscreen)?.call(player);
-  }
+document.addEventListener("fullscreenchange", syncFullscreenButton);
+syncFullscreenButton();
+
+seek.addEventListener("pointerdown", () => {
+  seekDragging = true;
 });
+seek.addEventListener("pointerup", () => {
+  seekDragging = false;
+  seekFromBar();
+});
+seek.addEventListener("input", () => {
+  if (seekDragging) seekFromBar();
+});
+seek.addEventListener("change", () => {
+  seekDragging = false;
+  seekFromBar();
+});
+
+volume.addEventListener("input", () => {
+  player.volume = Number(volume.value);
+});
+
+player.addEventListener("play", syncPlayButton);
+player.addEventListener("pause", syncPlayButton);
+player.addEventListener("ended", syncPlayButton);
+player.addEventListener("timeupdate", syncSeekBar);
+player.addEventListener("loadedmetadata", syncSeekBar);
+player.addEventListener("durationchange", syncSeekBar);
+player.addEventListener("click", () => togglePlay());
 
 document.addEventListener("keydown", (e) => {
   if (playerPane.classList.contains("is-empty")) return;
@@ -406,8 +494,7 @@ document.addEventListener("keydown", (e) => {
       break;
     case " ":
       e.preventDefault();
-      if (player.paused) player.play().catch(() => {});
-      else player.pause();
+      togglePlay();
       break;
     case "ArrowLeft":
       e.preventDefault();
@@ -433,7 +520,7 @@ document.addEventListener("keydown", (e) => {
     case "f":
     case "F":
       e.preventDefault();
-      btnFullscreen.click();
+      toggleFullscreen();
       break;
     default:
       break;
@@ -450,6 +537,8 @@ async function boot() {
   const root = await fetchList("");
   columns = [{ path: "", entries: root.entries }];
   selected = [];
+  player.volume = Number(volume.value);
+  syncPlayButton();
   render();
 }
 

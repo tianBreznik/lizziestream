@@ -21,13 +21,29 @@
       <img src="/icons/blink_SPIRIT.gif" alt="" width="126" height="25" />
       <img src="/icons/blink_wanderer.gif" alt="" width="168" height="25" />
     </div>
-    <p class="login-error" hidden></p>
-    <form method="post" action="/login">
-      <label>
-        password
-        <input type="password" name="password" autofocus required />
-      </label>
-      <button type="submit">enter</button>
+    <p class="login-error" id="login-error" hidden>napačen pin 🥺</p>
+
+    <form class="pin-form" id="pin-form" method="post" action="/login" data-pin-length="4">
+      <input type="hidden" name="password" id="pin-value" value="" />
+
+      <div class="locker" id="pin-machine">
+        <div class="locker-drag" id="pin-drag" title="drag me">⋮⋮</div>
+        <div class="locker-shell">
+          <div class="locker-marker" aria-hidden="true"></div>
+          <div class="locker-ring" aria-hidden="true"></div>
+          <div class="locker-dial" id="locker-dial">
+            <div class="locker-dial-face" id="locker-dial-face"></div>
+          </div>
+          <button type="button" class="locker-knob" id="locker-set" title="set number">
+            <span class="locker-knurl" aria-hidden="true"></span>
+            <span class="locker-knob-face">
+              <span class="locker-keyhole" aria-hidden="true"></span>
+            </span>
+            <span class="locker-current" id="locker-current">0</span>
+          </button>
+        </div>
+        <div class="locker-slots" id="pin-dots" aria-live="polite"></div>
+      </div>
     </form>
   </main>
   <script src="/login.js"></script>

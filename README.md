@@ -11,7 +11,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Open http://localhost:3000 and log in.
+Open http://localhost:3000 and enter the PIN from `.env` (`PIN=...`).
 
 Put videos here:
 
