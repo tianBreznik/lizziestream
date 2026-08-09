@@ -52,7 +52,8 @@ function loadEnvFile(filePath) {
     ) {
       value = value.slice(1, -1);
     }
-    process.env[key] = value;
+    // Don't clobber host-injected vars (Railway PORT, etc.)
+    if (process.env[key] === undefined) process.env[key] = value;
   }
 }
 
