@@ -4,6 +4,8 @@ const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 const { listDirectory, resolveMediaPath, isVideo, isInsideMedia } = require("./media");
+const { r2Enabled, createR2Store } = require("./r2");
+const { startR2Sync } = require("./r2-sync");
 const {
   needsRemux,
   ensureHlsSession,
@@ -18,6 +20,8 @@ loadEnvFile(path.join(__dirname, "..", ".env"));
 
 const PORT = Number(process.env.PORT) || 3000;
 const MEDIA_ROOT = path.resolve(process.env.MEDIA_ROOT || path.join(__dirname, "..", "media"));
+const USE_R2 = r2Enabled();
+const r2 = USE_R2 ? createR2Store() : null;
 const PIN = process.env.PIN || "";
 const PASSWORD = process.env.PASSWORD || "changeme";
 const SECRET = PIN || PASSWORD;
@@ -129,19 +133,71 @@ app.get("/api/animegifs", (req, res) => {
 
 app.use(express.static(PUBLIC_DIR, { index: false }));
 
-app.get("/api/list", requireAuth, (req, res) => {
+app.get("/api/list", requireAuth, async (req, res) => {
   try {
     const rel = String(req.query.path || "");
-    const entries = listDirectory(MEDIA_ROOT, rel);
+    const entries = USE_R2
+      ? await r2.listDirectory(rel)
+      : listDirectory(MEDIA_ROOT, rel);
     res.json({ path: rel, entries });
   } catch (err) {
     res.status(400).json({ error: err.message || "bad path" });
   }
 });
 
-app.get("/api/stream", requireAuth, (req, res) => {
+app.get("/api/stream", requireAuth, async (req, res) => {
   try {
     const rel = String(req.query.path || "");
+
+    if (USE_R2) {
+      if (!r2.isVideoKey(rel)) {
+        return res.status(400).json({ error: "not a video" });
+      }
+      if (needsRemux(rel)) {
+        return res.status(400).json({
+          error: "this format needs HLS — use /api/hls/start",
+        });
+      }
+
+      const head = await r2.headObject(rel);
+      const fileSize = head.size;
+      const range = req.headers.range;
+      const contentType = head.contentType || r2.contentTypeForKey(rel);
+
+      if (range) {
+        const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+        if (!match) return res.status(416).end();
+        const start = match[1] ? parseInt(match[1], 10) : 0;
+        const end = match[2]
+          ? parseInt(match[2], 10)
+          : Math.min(start + 10 ** 7 - 1, fileSize - 1);
+        if (start >= fileSize || end >= fileSize || start > end) {
+          res.status(416);
+          res.set("Content-Range", `bytes */${fileSize}`);
+          return res.end();
+        }
+        const part = await r2.streamObject(rel, { start, end });
+        res.status(206);
+        res.set({
+          "Content-Range": `bytes ${start}-${end}/${fileSize}`,
+          "Accept-Ranges": "bytes",
+          "Content-Length": end - start + 1,
+          "Content-Type": contentType,
+        });
+        part.body.pipe(res);
+        return;
+      }
+
+      const full = await r2.streamObject(rel);
+      res.set({
+        "Content-Length": fileSize,
+        "Content-Type": contentType,
+        "Accept-Ranges": "bytes",
+      });
+      full.body.pipe(res);
+      return;
+    }
+
     const absolute = resolveMediaPath(MEDIA_ROOT, rel);
     if (!isInsideMedia(MEDIA_ROOT, absolute) || !fs.existsSync(absolute)) {
       return res.status(404).json({ error: "not found" });
@@ -190,7 +246,8 @@ app.get("/api/stream", requireAuth, (req, res) => {
     fs.createReadStream(absolute).pipe(res);
   } catch (err) {
     if (!res.headersSent) {
-      res.status(400).json({ error: err.message || "bad path" });
+      const status = err && err.code === "ENOENT" ? 404 : 400;
+      res.status(status).json({ error: err.message || "bad path" });
     }
   }
 });
@@ -198,13 +255,22 @@ app.get("/api/stream", requireAuth, (req, res) => {
 app.get("/api/hls/start", requireAuth, async (req, res) => {
   try {
     const rel = String(req.query.path || "");
-    const absolute = resolveMediaPath(MEDIA_ROOT, rel);
-    if (!isInsideMedia(MEDIA_ROOT, absolute) || !fs.existsSync(absolute)) {
-      return res.status(404).json({ error: "not found" });
-    }
-    const stat = fs.statSync(absolute);
-    if (!stat.isFile() || !isVideo(absolute)) {
-      return res.status(400).json({ error: "not a video" });
+    let absolute;
+
+    if (USE_R2) {
+      if (!r2.isVideoKey(rel)) {
+        return res.status(400).json({ error: "not a video" });
+      }
+      absolute = await r2.ensureLocalCopy(rel);
+    } else {
+      absolute = resolveMediaPath(MEDIA_ROOT, rel);
+      if (!isInsideMedia(MEDIA_ROOT, absolute) || !fs.existsSync(absolute)) {
+        return res.status(404).json({ error: "not found" });
+      }
+      const stat = fs.statSync(absolute);
+      if (!stat.isFile() || !isVideo(absolute)) {
+        return res.status(400).json({ error: "not a video" });
+      }
     }
 
     const session = await ensureHlsSession(absolute);
@@ -217,9 +283,11 @@ app.get("/api/hls/start", requireAuth, async (req, res) => {
     });
   } catch (err) {
     const missing = err && err.code === "ENOENT";
-    res.status(500).json({
+    res.status(missing ? 404 : 500).json({
       error: missing
-        ? "ffmpeg is not installed — brew install ffmpeg, or run via Docker"
+        ? err.message === "not found"
+          ? "not found"
+          : "ffmpeg is not installed — brew install ffmpeg, or run via Docker"
         : err.message || "hls start failed",
     });
   }
@@ -274,12 +342,21 @@ app.get("/api/hls/:key/:file", requireAuth, (req, res) => {
 app.get("/api/subtitles", requireAuth, async (req, res) => {
   try {
     const rel = String(req.query.path || "");
-    const absolute = resolveMediaPath(MEDIA_ROOT, rel);
-    if (!isInsideMedia(MEDIA_ROOT, absolute) || !fs.existsSync(absolute)) {
-      return res.status(404).json({ error: "not found" });
-    }
-    if (!fs.statSync(absolute).isFile() || !isVideo(absolute)) {
-      return res.status(400).json({ error: "not a video" });
+    let absolute;
+    if (USE_R2) {
+      if (!r2.isVideoKey(rel)) {
+        return res.status(400).json({ error: "not a video" });
+      }
+      absolute = await r2.ensureLocalCopy(rel);
+      await r2.ensureSidecarSubs(rel, absolute);
+    } else {
+      absolute = resolveMediaPath(MEDIA_ROOT, rel);
+      if (!isInsideMedia(MEDIA_ROOT, absolute) || !fs.existsSync(absolute)) {
+        return res.status(404).json({ error: "not found" });
+      }
+      if (!fs.statSync(absolute).isFile() || !isVideo(absolute)) {
+        return res.status(400).json({ error: "not a video" });
+      }
     }
     const tracks = await listSubtitles(absolute);
     res.json({
@@ -287,7 +364,8 @@ app.get("/api/subtitles", requireAuth, async (req, res) => {
       tracks: tracks.map(({ id, kind, label, codec }) => ({ id, kind, label, codec })),
     });
   } catch (err) {
-    res.status(500).json({ error: err.message || "subtitle list failed" });
+    const status = err && err.code === "ENOENT" ? 404 : 500;
+    res.status(status).json({ error: err.message || "subtitle list failed" });
   }
 });
 
@@ -295,12 +373,21 @@ app.get("/api/subtitles/vtt", requireAuth, async (req, res) => {
   try {
     const rel = String(req.query.path || "");
     const id = String(req.query.id || "");
-    const absolute = resolveMediaPath(MEDIA_ROOT, rel);
-    if (!isInsideMedia(MEDIA_ROOT, absolute) || !fs.existsSync(absolute)) {
-      return res.status(404).json({ error: "not found" });
-    }
-    if (!fs.statSync(absolute).isFile() || !isVideo(absolute)) {
-      return res.status(400).json({ error: "not a video" });
+    let absolute;
+    if (USE_R2) {
+      if (!r2.isVideoKey(rel)) {
+        return res.status(400).json({ error: "not a video" });
+      }
+      absolute = await r2.ensureLocalCopy(rel);
+      await r2.ensureSidecarSubs(rel, absolute);
+    } else {
+      absolute = resolveMediaPath(MEDIA_ROOT, rel);
+      if (!isInsideMedia(MEDIA_ROOT, absolute) || !fs.existsSync(absolute)) {
+        return res.status(404).json({ error: "not found" });
+      }
+      if (!fs.statSync(absolute).isFile() || !isVideo(absolute)) {
+        return res.status(400).json({ error: "not a video" });
+      }
     }
     const tracks = await listSubtitles(absolute);
     const track = tracks.find((t) => t.id === id);
@@ -313,7 +400,8 @@ app.get("/api/subtitles/vtt", requireAuth, async (req, res) => {
     });
     fs.createReadStream(vttPath).pipe(res);
   } catch (err) {
-    res.status(500).json({ error: err.message || "subtitle extract failed" });
+    const status = err && err.code === "ENOENT" ? 404 : 500;
+    res.status(status).json({ error: err.message || "subtitle extract failed" });
   }
 });
 
@@ -335,11 +423,16 @@ function contentTypeFor(filePath) {
   return map[ext] || "application/octet-stream";
 }
 
-if (!fs.existsSync(MEDIA_ROOT)) {
+if (!USE_R2 && !fs.existsSync(MEDIA_ROOT)) {
   fs.mkdirSync(MEDIA_ROOT, { recursive: true });
 }
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`lizziestream listening on :${PORT}`);
-  console.log(`media root: ${MEDIA_ROOT}`);
+  if (USE_R2) {
+    console.log(`media backend: Cloudflare R2 (bucket ${r2.bucket})`);
+    startR2Sync({ mediaRoot: MEDIA_ROOT, r2 });
+  } else {
+    console.log(`media root: ${MEDIA_ROOT}`);
+  }
 });

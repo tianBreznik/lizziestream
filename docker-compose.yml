@@ -7,11 +7,44 @@ services:
       PORT: 3000
       MEDIA_ROOT: /media
       PASSWORD: ${PASSWORD:-changeme}
+      PIN: ${PIN:-}
       SECURE_COOKIES: ${SECURE_COOKIES:-true}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_BUCKET: ${R2_BUCKET:-}
+      R2_DELETE_LOCAL: ${R2_DELETE_LOCAL:-false}
+      R2_SYNC_INTERVAL_MS: ${R2_SYNC_INTERVAL_MS:-15000}
+      REMUX_TO_MP4: ${REMUX_TO_MP4:-true}
+      REMUX_DELETE_SOURCE: ${REMUX_DELETE_SOURCE:-false}
     volumes:
-      - ${MEDIA_PATH:-./media}:/media:ro
+      # rw so remux can write .mp4 / .vtt next to finished downloads
+      - ${MEDIA_PATH:-./media}:/media
     ports:
       - "${HOST_PORT:-3000}:3000"
+
+  # Drop .torrent files into ./torrents/watch — completed videos land in media/animejeki
+  torrents:
+    image: lscr.io/linuxserver/transmission:latest
+    container_name: lizziestream-torrents
+    restart: unless-stopped
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Europe/Ljubljana}
+      USER: ${TORRENT_USER:-lizzie}
+      PASS: ${TORRENT_PASS:-lizzie}
+      PEERPORT: ${TORRENT_PEER_PORT:-51413}
+    volumes:
+      - ./transmission/config:/config
+      - ./torrents/watch:/watch
+      - ./torrents/incomplete:/downloads/incomplete
+      - ${MEDIA_PATH:-./media}:/downloads/complete
+      - ./scripts/transmission-watch.sh:/custom-cont-init.d/99-watch:ro
+    ports:
+      - "${TORRENT_WEBUI_PORT:-9091}:9091"
+      - "${TORRENT_PEER_PORT:-51413}:51413"
+      - "${TORRENT_PEER_PORT:-51413}:51413/udp"
 
   tunnel:
     image: cloudflare/cloudflared:latest

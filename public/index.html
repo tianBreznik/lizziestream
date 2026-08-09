@@ -23,7 +23,7 @@
       <div class="player-active wmp">
         <div class="wmp-top">
           <div class="wmp-title" id="now-playing"></div>
-          <button type="button" class="wmp-close" id="btn-close" title="Close">zapri</button>
+          <button type="button" class="wmp-close" id="btn-close" title="Zapri">zapri</button>
         </div>
         <div class="wmp-stage">
           <video id="player" playsinline></video>
@@ -37,20 +37,22 @@
             max="1000"
             value="0"
             step="1"
-            aria-label="Seek"
+            aria-label="Premik"
           />
         </div>
         <div class="wmp-bar">
           <div class="wmp-transport">
-            <button type="button" class="wmp-btn" id="btn-back" title="Back 10 seconds">−10</button>
-            <button type="button" class="wmp-play" id="btn-play" title="Play / Pause" aria-label="Play">
-              <span class="wmp-play-icon" id="play-icon">▶</span>
-            </button>
-            <button type="button" class="wmp-btn" id="btn-fwd" title="Forward 10 seconds">+10</button>
-            <label class="wmp-vol" title="Volume">
-              <span class="wmp-vol-icon" aria-hidden="true">♪</span>
-              <input type="range" id="volume" min="0" max="1" step="0.01" value="1" aria-label="Volume" />
-            </label>
+            <div class="wmp-transport-main">
+              <button type="button" class="wmp-btn" id="btn-back" title="10 sekund nazaj">−10</button>
+              <button type="button" class="wmp-play" id="btn-play" title="Predvajaj / pavza" aria-label="Predvajaj">
+                <span class="wmp-play-icon" id="play-icon">▶</span>
+              </button>
+              <button type="button" class="wmp-btn" id="btn-fwd" title="10 sekund naprej">+10</button>
+              <label class="wmp-vol" title="Glasnost">
+                <span class="wmp-vol-icon" aria-hidden="true">♪</span>
+                <input type="range" id="volume" min="0" max="1" step="0.01" value="1" aria-label="Glasnost" />
+              </label>
+            </div>
             <button type="button" class="wmp-fs" id="btn-fullscreen" title="Fullscreen" aria-label="Fullscreen">
               <svg class="wmp-fs-enter" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
                 <path fill="currentColor" d="M2 6V2h4v1.5H3.5V6H2zm8-4h4v4h-1.5V3.5H10V2zM2 10h1.5v2.5H6V14H2v-4zm10.5 2.5V10H14v4h-4v-1.5h2.5z"/>
@@ -61,15 +63,14 @@
             </button>
           </div>
           <div class="wmp-extras" id="player-tools">
-            <p class="hint wmp-hint" id="player-hint" hidden></p>
             <label>
-              cc
+              podnapisi
               <select id="sub-select">
-                <option value="">off</option>
+                <option value="">izklop</option>
               </select>
             </label>
             <label>
-              speed
+              hitrost
               <select id="speed-select">
                 <option value="0.5">0.5×</option>
                 <option value="0.75">0.75×</option>
@@ -82,6 +83,12 @@
             </label>
           </div>
         </div>
+        <img
+          class="deco-divider"
+          src="/icons/dividergifs/FlowersandBee.gif"
+          alt=""
+          aria-hidden="true"
+        />
       </div>
     </section>
   </main>

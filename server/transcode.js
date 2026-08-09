@@ -120,7 +120,11 @@ function buildHlsArgs(filePath, outDir, probe, resumeSec = 0) {
   if (audio) args.push("-map", `0:${audio.index}`);
 
   if (video) {
-    if (encoder === "h264_videotoolbox") {
+    const codec = String(video.codec_name || "").toLowerCase();
+    if (codec === "h264") {
+      // Remux into MPEG-TS for HLS — no re-encode.
+      args.push("-c:v", "copy", "-bsf:v", "h264_mp4toannexb");
+    } else if (encoder === "h264_videotoolbox") {
       args.push("-c:v", "h264_videotoolbox", "-b:v", "5M", "-allow_sw", "1");
     } else {
       args.push(
@@ -137,7 +141,12 @@ function buildHlsArgs(filePath, outDir, probe, resumeSec = 0) {
   }
 
   if (audio) {
-    args.push("-c:a", "aac", "-ac", "2", "-b:a", "192k");
+    const codec = String(audio.codec_name || "").toLowerCase();
+    if (codec === "aac") {
+      args.push("-c:a", "copy");
+    } else {
+      args.push("-c:a", "aac", "-ac", "2", "-b:a", "192k");
+    }
   } else {
     args.push("-an");
   }
@@ -284,10 +293,15 @@ async function ensureHlsSession(filePath) {
   const resumeSec =
     existingEntries.length > 0 ? existingEntries.length * SEGMENT_DURATION : 0;
 
+  const video = (probe.streams || []).find((s) => s.codec_type === "video");
+  const mode =
+    video && String(video.codec_name || "").toLowerCase() === "h264"
+      ? "copy"
+      : detectVideoEncoder();
   const args = buildHlsArgs(filePath, dir, probe, resumeSec);
 
   console.log(
-    `[hls] starting ${path.basename(filePath)} → ${key} (${detectVideoEncoder()})${
+    `[hls] starting ${path.basename(filePath)} → ${key} (${mode})${
       resumeSec ? ` resume@${resumeSec}s` : ""
     }`
   );

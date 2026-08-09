@@ -2,7 +2,6 @@ const browser = document.getElementById("browser");
 const playerPane = document.getElementById("player-pane");
 const player = document.getElementById("player");
 const nowPlaying = document.getElementById("now-playing");
-const playerHint = document.getElementById("player-hint");
 const subSelect = document.getElementById("sub-select");
 const speedSelect = document.getElementById("speed-select");
 const seek = document.getElementById("seek");
@@ -52,9 +51,9 @@ async function fetchList(relPath) {
 }
 
 const FOLDER_EMOJI = {
-  Filmi: "/icons/emoticons/movie-camera.gif",
+  filmi: "/icons/emoticons/movie-camera.gif",
   Serije: "/icons/emoticons/cd.gif",
-  Ostalo: "/icons/emoticons/crazy.gif",
+  animejeki: "/icons/emoticons/crazy.gif",
 };
 
 function iconFor(type) {
@@ -160,7 +159,7 @@ function hidePlayer() {
   currentPath = null;
   subtitleTracks = [];
   activeSubId = "";
-  subSelect.innerHTML = '<option value="">off</option>';
+  subSelect.innerHTML = '<option value="">izklop</option>';
   player.pause();
   player.removeAttribute("src");
   player.load();
@@ -170,7 +169,6 @@ function hidePlayer() {
   paintSeek(0);
   playerPane.classList.add("is-empty");
   nowPlaying.textContent = "";
-  playerHint.hidden = true;
   syncPlayButton();
 }
 
@@ -183,7 +181,8 @@ function syncPlayButton() {
   const paused = player.paused || !player.src;
   btnPlay.classList.toggle("is-paused", paused);
   playIcon.textContent = paused ? "▶" : "❚❚";
-  btnPlay.title = paused ? "Play" : "Pause";
+  btnPlay.title = paused ? "Predvajaj" : "Pavza";
+  btnPlay.setAttribute("aria-label", paused ? "Predvajaj" : "Pavza");
 }
 
 function syncSeekBar() {
@@ -233,22 +232,12 @@ function syncFullscreenButton() {
   btnFullscreen.setAttribute("aria-label", active ? "Exit fullscreen" : "Fullscreen");
 }
 
-function setHint(text) {
-  if (!text) {
-    playerHint.hidden = true;
-    playerHint.textContent = "";
-    return;
-  }
-  playerHint.hidden = false;
-  playerHint.textContent = text;
-}
-
 function populateSubSelect(tracks) {
   subtitleTracks = tracks;
   subSelect.innerHTML = "";
   const off = document.createElement("option");
   off.value = "";
-  off.textContent = tracks.length ? "off" : "none found";
+  off.textContent = tracks.length ? "izklop" : "ni podnapisov";
   subSelect.appendChild(off);
   for (const track of tracks) {
     const opt = document.createElement("option");
@@ -344,17 +333,9 @@ function startHlsPoll(key, playlist, segments = 0) {
         });
       }
       if (status.done) {
-        setHint("pretvoril — lahko skačeš po videu 🥺");
         if (hlsPoll) clearInterval(hlsPoll);
         hlsPoll = null;
-        return;
       }
-      const mins = Math.round(status.duration / 60);
-      setHint(
-        mins < 1
-          ? "fejst hitim in se trudim 🥺🥺🥺 malo se..."
-          : `pretvoril ${mins} minut, fejst hitim in se trudim 🥺🥺🥺 malo se...`
-      );
     } catch {
       /* ignore transient errors */
     }
@@ -376,14 +357,12 @@ async function playVideo(entry) {
   const subsPromise = loadSubtitlesFor(entry.path);
 
   if (!remux) {
-    setHint("");
     player.src = `/api/stream?path=${encodeURIComponent(entry.path)}`;
     player.play().catch(() => {});
     await subsPromise;
     return;
   }
 
-  setHint("fejst hitim in se trudim 🥺🥺🥺 malo se...");
   try {
     const res = await fetch(`/api/hls/start?path=${encodeURIComponent(entry.path)}`, {
       credentials: "same-origin",
@@ -395,22 +374,14 @@ async function playVideo(entry) {
     hlsPlaylist = body.playlist;
     hlsSegments = body.segments || 0;
 
-    if (body.done) {
-      setHint("pretvoril — lahko skačeš po videu 🥺");
-    } else {
-      const mins = Math.round(((body.segments || 0) * 4) / 60);
-      setHint(
-        mins < 1
-          ? "fejst hitim in se trudim 🥺🥺🥺 malo se..."
-          : `pretvoril ${mins} minut, fejst hitim in se trudim 🥺🥺🥺 malo se...`
-      );
+    if (!body.done) {
       startHlsPoll(body.key, body.playlist, body.segments || 0);
     }
 
     await loadPlaylist(`${body.playlist}?v=${hlsSegments}`);
     await subsPromise;
   } catch (err) {
-    setHint(err.message || "conversion failed");
+    console.error(err.message || "conversion failed");
     player.removeAttribute("src");
     player.load();
   }
@@ -524,12 +495,6 @@ document.addEventListener("keydown", (e) => {
       break;
     default:
       break;
-  }
-});
-
-player.addEventListener("error", () => {
-  if (!playerPane.classList.contains("is-empty") && player.src) {
-    setHint("playback failed — try refreshing, or convert the file to mp4.");
   }
 });
 
