@@ -45,7 +45,7 @@ async function fetchList(relPath) {
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || "failed to list");
+    throw new Error(body.error || `failed to list (${res.status})`);
   }
   return res.json();
 }
@@ -499,14 +499,20 @@ document.addEventListener("keydown", (e) => {
 });
 
 async function boot() {
+  browser.innerHTML = `<div class="empty">nalagam…</div>`;
   const root = await fetchList("");
   columns = [{ path: "", entries: root.entries }];
   selected = [];
   player.volume = Number(volume.value);
   syncPlayButton();
+  if (!root.entries?.length) {
+    browser.innerHTML =
+      `<div class="empty">prazno — preveri R2 spremenljivke na Railway (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET)</div>`;
+    return;
+  }
   render();
 }
 
 boot().catch((err) => {
-  browser.innerHTML = `<div class="empty">${err.message}</div>`;
+  browser.innerHTML = `<div class="empty">napaka: ${err.message}</div>`;
 });

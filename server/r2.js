@@ -6,8 +6,11 @@ const {
   HeadObjectCommand,
   GetObjectCommand,
   DeleteObjectCommand,
+  PutBucketCorsCommand,
 } = require("@aws-sdk/client-s3");
+const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 const { Upload } = require("@aws-sdk/lib-storage");
+const { NodeHttpHandler } = require("@smithy/node-http-handler");
 const { VIDEO_EXTS, isVideo } = require("./media");
 
 function r2Enabled() {
@@ -28,6 +31,11 @@ function createR2Client() {
       accessKeyId: process.env.R2_ACCESS_KEY_ID,
       secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
     },
+    maxAttempts: 2,
+    requestHandler: new NodeHttpHandler({
+      connectionTimeout: 5_000,
+      requestTimeout: 20_000,
+    }),
   });
 }
 
@@ -256,14 +264,13 @@ function createR2Store() {
     }
   }
 
-  /** Download sibling .vtt files from R2 next to a cached/local video copy. */
-  async function ensureSidecarSubs(relPath, localVideoPath) {
+  /** List sibling .vtt objects in R2 (no video download). */
+  async function listSidecarVtts(relPath) {
     const key = normalizeKey(relPath);
     const dirKey = key.includes("/") ? key.slice(0, key.lastIndexOf("/") + 1) : "";
     const base = path.basename(key, path.extname(key));
-    const localDir = path.dirname(localVideoPath);
     let token;
-    const found = [];
+    const out = [];
 
     do {
       const res = await client.send(
@@ -278,25 +285,87 @@ function createR2Store() {
         if (!k.toLowerCase().endsWith(".vtt")) continue;
         const name = path.basename(k);
         if (!name.startsWith(`${base}.`)) continue;
-        const dest = path.join(localDir, name);
-        if (fs.existsSync(dest) && fs.statSync(dest).size > 0) {
-          found.push(dest);
-          continue;
-        }
-        const { body } = await streamObject(k);
-        await new Promise((resolve, reject) => {
-          const out = fs.createWriteStream(dest);
-          body.pipe(out);
-          body.on("error", reject);
-          out.on("error", reject);
-          out.on("finish", resolve);
+        out.push({
+          key: k,
+          name,
+          size: Number(obj.Size) || 0,
         });
-        found.push(dest);
       }
       token = res.IsTruncated ? res.NextContinuationToken : undefined;
     } while (token);
 
+    out.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    return out;
+  }
+
+  /** Download sibling .vtt files from R2 next to a cached/local video copy. */
+  async function ensureSidecarSubs(relPath, localVideoPath) {
+    const sidecars = await listSidecarVtts(relPath);
+    const localDir = path.dirname(localVideoPath);
+    const found = [];
+
+    for (const side of sidecars) {
+      const dest = path.join(localDir, side.name);
+      if (fs.existsSync(dest) && fs.statSync(dest).size > 0) {
+        found.push(dest);
+        continue;
+      }
+      const { body } = await streamObject(side.key);
+      await new Promise((resolve, reject) => {
+        const out = fs.createWriteStream(dest);
+        body.pipe(out);
+        body.on("error", reject);
+        out.on("error", reject);
+        out.on("finish", resolve);
+      });
+      found.push(dest);
+    }
+
     return found;
+  }
+
+  async function getPresignedGetUrl(relPath, expiresInSec = 6 * 60 * 60) {
+    const key = normalizeKey(relPath);
+    if (!key) throw new Error("empty key");
+    return getSignedUrl(
+      client,
+      new GetObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        ResponseContentType: contentTypeForKey(key),
+      }),
+      { expiresIn: expiresInSec }
+    );
+  }
+
+  /** Allow browsers on our domains to play/fetch presigned objects. */
+  async function ensureBrowserCors() {
+    const origins = String(process.env.R2_CORS_ORIGINS || "*")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    await client.send(
+      new PutBucketCorsCommand({
+        Bucket: bucket,
+        CORSConfiguration: {
+          CORSRules: [
+            {
+              AllowedOrigins: origins.length ? origins : ["*"],
+              AllowedMethods: ["GET", "HEAD"],
+              AllowedHeaders: ["*"],
+              ExposeHeaders: [
+                "Accept-Ranges",
+                "Content-Range",
+                "Content-Length",
+                "Content-Type",
+                "ETag",
+              ],
+              MaxAgeSeconds: 86400,
+            },
+          ],
+        },
+      })
+    );
   }
 
   return {
@@ -308,7 +377,10 @@ function createR2Store() {
     hasObjectWithSize,
     deleteObject,
     objectExists,
+    listSidecarVtts,
     ensureSidecarSubs,
+    getPresignedGetUrl,
+    ensureBrowserCors,
     isVideoKey(relPath) {
       return VIDEO_EXTS.has(path.extname(normalizeKey(relPath)).toLowerCase());
     },

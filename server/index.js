@@ -142,7 +142,11 @@ app.get("/api/list", requireAuth, async (req, res) => {
       : listDirectory(MEDIA_ROOT, rel);
     res.json({ path: rel, entries });
   } catch (err) {
-    res.status(400).json({ error: err.message || "bad path" });
+    console.error("[list]", err && err.name, err && err.message);
+    res.status(400).json({
+      error: err.message || "bad path",
+      code: err.name || err.code || undefined,
+    });
   }
 });
 
@@ -160,45 +164,11 @@ app.get("/api/stream", requireAuth, async (req, res) => {
         });
       }
 
-      const head = await r2.headObject(rel);
-      const fileSize = head.size;
-      const range = req.headers.range;
-      const contentType = head.contentType || r2.contentTypeForKey(rel);
-
-      if (range) {
-        const match = /^bytes=(\d*)-(\d*)$/.exec(range);
-        if (!match) return res.status(416).end();
-        const start = match[1] ? parseInt(match[1], 10) : 0;
-        const end = match[2]
-          ? parseInt(match[2], 10)
-          : Math.min(start + 10 ** 7 - 1, fileSize - 1);
-        if (start >= fileSize || end >= fileSize || start > end) {
-          res.status(416);
-          res.set("Content-Range", `bytes */${fileSize}`);
-          return res.end();
-        }
-        const part = await r2.streamObject(rel, { start, end });
-        res.status(206);
-        res.set({
-          "Content-Range": `bytes ${start}-${end}/${fileSize}`,
-          "Accept-Ranges": "bytes",
-          "Content-Length": end - start + 1,
-          "Content-Type": contentType,
-        });
-        part.body.pipe(res);
-        return;
-      }
-
-      const full = await r2.streamObject(rel);
-      res.set({
-        "Content-Length": fileSize,
-        "Content-Type": contentType,
-        "Accept-Ranges": "bytes",
-      });
-      full.body.pipe(res);
-      return;
+      // Stream from R2 in the browser — don't proxy GB through Railway.
+      const url = await r2.getPresignedGetUrl(rel);
+      res.set("Cache-Control", "private, no-store");
+      return res.redirect(302, url);
     }
-
     const absolute = resolveMediaPath(MEDIA_ROOT, rel);
     if (!isInsideMedia(MEDIA_ROOT, absolute) || !fs.existsSync(absolute)) {
       return res.status(404).json({ error: "not found" });
@@ -343,21 +313,35 @@ app.get("/api/hls/:key/:file", requireAuth, (req, res) => {
 app.get("/api/subtitles", requireAuth, async (req, res) => {
   try {
     const rel = String(req.query.path || "");
-    let absolute;
     if (USE_R2) {
       if (!r2.isVideoKey(rel)) {
         return res.status(400).json({ error: "not a video" });
       }
-      absolute = await r2.ensureLocalCopy(rel);
-      await r2.ensureSidecarSubs(rel, absolute);
-    } else {
-      absolute = resolveMediaPath(MEDIA_ROOT, rel);
-      if (!isInsideMedia(MEDIA_ROOT, absolute) || !fs.existsSync(absolute)) {
-        return res.status(404).json({ error: "not found" });
-      }
-      if (!fs.statSync(absolute).isFile() || !isVideo(absolute)) {
-        return res.status(400).json({ error: "not a video" });
-      }
+      const sidecars = await r2.listSidecarVtts(rel);
+      const base = path.basename(rel, path.extname(rel));
+      const tracks = sidecars.map((side, i) => {
+        const stem = path.basename(side.name, path.extname(side.name));
+        let label = "sidecar";
+        if (stem.startsWith(`${base}.`)) {
+          label = stem.slice(base.length + 1) || "vtt";
+        }
+        return {
+          id: `file:${side.name}`,
+          kind: "file",
+          label: `${label} (vtt)`,
+          codec: "webvtt",
+          index: i,
+        };
+      });
+      return res.json({ path: rel, tracks });
+    }
+
+    const absolute = resolveMediaPath(MEDIA_ROOT, rel);
+    if (!isInsideMedia(MEDIA_ROOT, absolute) || !fs.existsSync(absolute)) {
+      return res.status(404).json({ error: "not found" });
+    }
+    if (!fs.statSync(absolute).isFile() || !isVideo(absolute)) {
+      return res.status(400).json({ error: "not a video" });
     }
     const tracks = await listSubtitles(absolute);
     res.json({
@@ -374,21 +358,40 @@ app.get("/api/subtitles/vtt", requireAuth, async (req, res) => {
   try {
     const rel = String(req.query.path || "");
     const id = String(req.query.id || "");
-    let absolute;
+
     if (USE_R2) {
       if (!r2.isVideoKey(rel)) {
         return res.status(400).json({ error: "not a video" });
       }
-      absolute = await r2.ensureLocalCopy(rel);
-      await r2.ensureSidecarSubs(rel, absolute);
-    } else {
-      absolute = resolveMediaPath(MEDIA_ROOT, rel);
-      if (!isInsideMedia(MEDIA_ROOT, absolute) || !fs.existsSync(absolute)) {
-        return res.status(404).json({ error: "not found" });
+      if (!id.startsWith("file:")) {
+        return res.status(400).json({ error: "embedded subs need a local copy" });
       }
-      if (!fs.statSync(absolute).isFile() || !isVideo(absolute)) {
-        return res.status(400).json({ error: "not a video" });
+      const name = id.slice("file:".length);
+      if (!name || name.includes("/") || name.includes("\\") || name.includes("..")) {
+        return res.status(400).json({ error: "bad subtitle id" });
       }
+      const dir = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/") + 1) : "";
+      const key = `${dir}${name}`;
+      const sidecars = await r2.listSidecarVtts(rel);
+      if (!sidecars.some((s) => s.key === key || s.name === name)) {
+        return res.status(404).json({ error: "track not found" });
+      }
+      const part = await r2.streamObject(key);
+      res.set({
+        "Content-Type": "text/vtt; charset=utf-8",
+        "Cache-Control": "private, max-age=3600",
+      });
+      if (part.contentLength != null) res.set("Content-Length", String(part.contentLength));
+      part.body.pipe(res);
+      return;
+    }
+
+    const absolute = resolveMediaPath(MEDIA_ROOT, rel);
+    if (!isInsideMedia(MEDIA_ROOT, absolute) || !fs.existsSync(absolute)) {
+      return res.status(404).json({ error: "not found" });
+    }
+    if (!fs.statSync(absolute).isFile() || !isVideo(absolute)) {
+      return res.status(400).json({ error: "not a video" });
     }
     const tracks = await listSubtitles(absolute);
     const track = tracks.find((t) => t.id === id);
@@ -432,6 +435,11 @@ app.listen(PORT, "0.0.0.0", () => {
   console.log(`lizziestream listening on :${PORT}`);
   if (USE_R2) {
     console.log(`media backend: Cloudflare R2 (bucket ${r2.bucket})`);
+    r2.ensureBrowserCors()
+      .then(() => console.log("[r2] bucket CORS ready for browser playback"))
+      .catch((err) =>
+        console.error("[r2] could not set bucket CORS:", err.message || err)
+      );
     startR2Sync({ mediaRoot: MEDIA_ROOT, r2 });
   } else {
     console.log(`media root: ${MEDIA_ROOT}`);
