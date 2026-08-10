@@ -322,6 +322,31 @@ a {
   vertical-align: top;
 }
 
+.wmp-stage:fullscreen,
+.wmp-stage:-webkit-full-screen {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: #000;
+  min-height: 0;
+}
+
+.wmp-stage:fullscreen #player,
+.wmp-stage:-webkit-full-screen #player {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+}
+
+.wmp-stage:fullscreen .subtitle-overlay,
+.wmp-stage:-webkit-full-screen .subtitle-overlay {
+  font-size: clamp(18px, 3.2vw, 42px);
+  bottom: 5%;
+}
+
 .wmp-seek-row {
   padding: 10px 0 4px;
 }
