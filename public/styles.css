@@ -291,6 +291,29 @@ a {
   min-height: 180px;
 }
 
+.subtitle-overlay {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: 7%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-family: "Comic Sans MS", "Comic Sans", "Chalkboard SE", "Comic Neue", cursive;
+  font-size: clamp(15px, 2.6vw, 30px);
+  line-height: 1.35;
+  text-align: center;
+  text-shadow:
+    0 0 4px rgba(0, 0, 0, 0.9),
+    0 1px 2px rgba(0, 0, 0, 0.85),
+    1px 1px 0 rgba(0, 0, 0, 0.7);
+  white-space: pre-line;
+  pointer-events: none;
+  z-index: 2;
+}
+
 #player {
   display: block;
   width: 100%;

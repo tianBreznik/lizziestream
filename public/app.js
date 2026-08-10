@@ -12,6 +12,7 @@ const btnPlay = document.getElementById("btn-play");
 const playIcon = document.getElementById("play-icon");
 const btnFullscreen = document.getElementById("btn-fullscreen");
 const btnClose = document.getElementById("btn-close");
+const subtitleOverlay = document.getElementById("subtitle-overlay");
 
 /** @type {{ path: string, entries: Array<{name:string,path:string,type:string}> }[]} */
 let columns = [];
@@ -35,6 +36,8 @@ let currentPath = null;
 let subtitleTracks = [];
 /** @type {string} */
 let activeSubId = "";
+/** @type {Array<{start:number,end:number,text:string}>} */
+let subtitleCues = [];
 
 async function fetchList(relPath) {
   const url = `/api/list?path=${encodeURIComponent(relPath || "")}`;
@@ -144,18 +147,95 @@ function stopHlsPoll() {
   hlsSegments = 0;
 }
 
-function clearTextTracks() {
-  const tracks = [...player.querySelectorAll("track")];
-  for (const track of tracks) track.remove();
-  const list = player.textTracks;
-  for (let i = 0; i < list.length; i++) {
-    list[i].mode = "disabled";
+function parseVttTimestamp(ts) {
+  const m = String(ts)
+    .trim()
+    .match(/^(?:(\d+):)?(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?$/);
+  if (!m) return NaN;
+  const h = Number(m[1] || 0);
+  const min = Number(m[2]);
+  const sec = Number(m[3]);
+  const ms = Number((m[4] || "0").padEnd(3, "0"));
+  return h * 3600 + min * 60 + sec + ms / 1000;
+}
+
+/** Parse WebVTT into cues for the overlay (Safari blocks native tracks on cross-origin video). */
+function parseVtt(text) {
+  const normalized = String(text)
+    .replace(/^\uFEFF/, "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n");
+  const blocks = normalized.split(/\n\n+/);
+  const cues = [];
+  for (const block of blocks) {
+    const lines = block.split("\n").filter((l) => l.trim() !== "");
+    if (!lines.length) continue;
+    const head = lines[0];
+    if (
+      head.startsWith("WEBVTT") ||
+      head.startsWith("NOTE") ||
+      head.startsWith("STYLE") ||
+      head.startsWith("REGION")
+    ) {
+      continue;
+    }
+    let i = 0;
+    if (!lines[0].includes("-->") && lines.length > 1 && lines[1].includes("-->")) {
+      i = 1;
+    }
+    const timing = lines[i];
+    if (!timing || !timing.includes("-->")) continue;
+    const [startRaw, endPart] = timing.split("-->");
+    const endRaw = String(endPart || "")
+      .trim()
+      .split(/\s+/)[0];
+    const start = parseVttTimestamp(String(startRaw || "").trim());
+    const end = parseVttTimestamp(endRaw);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+    const cueText = lines
+      .slice(i + 1)
+      .join("\n")
+      .replace(/<\/?[^>]+>/g, "")
+      .trim();
+    if (!cueText) continue;
+    cues.push({ start, end, text: cueText });
+  }
+  return cues;
+}
+
+function clearSubtitles() {
+  subtitleCues = [];
+  if (subtitleOverlay) {
+    subtitleOverlay.hidden = true;
+    subtitleOverlay.textContent = "";
+  }
+  for (const track of player.querySelectorAll("track")) track.remove();
+}
+
+function syncSubtitleOverlay() {
+  if (!subtitleOverlay) return;
+  if (!subtitleCues.length) {
+    subtitleOverlay.hidden = true;
+    subtitleOverlay.textContent = "";
+    return;
+  }
+  const t = player.currentTime;
+  const parts = [];
+  for (const cue of subtitleCues) {
+    if (t >= cue.start && t < cue.end) parts.push(cue.text);
+  }
+  if (parts.length) {
+    subtitleOverlay.textContent = parts.join("\n");
+    subtitleOverlay.hidden = false;
+  } else {
+    subtitleOverlay.textContent = "";
+    subtitleOverlay.hidden = true;
   }
 }
 
 function hidePlayer() {
   stopHlsPoll();
-  clearTextTracks();
+  clearSubtitles();
   currentPath = null;
   subtitleTracks = [];
   activeSubId = "";
@@ -218,10 +298,13 @@ function togglePlay() {
 }
 
 function toggleFullscreen() {
+  const stage = player.closest(".wmp-stage") || player;
   if (document.fullscreenElement) {
     document.exitFullscreen?.();
+  } else if (stage.requestFullscreen) {
+    stage.requestFullscreen();
   } else {
-    (player.requestFullscreen || player.webkitEnterFullscreen)?.call(player);
+    player.webkitEnterFullscreen?.();
   }
 }
 
@@ -270,26 +353,20 @@ async function loadSubtitlesFor(path) {
 
 async function applySubtitle(id) {
   activeSubId = id || "";
-  clearTextTracks();
+  clearSubtitles();
   if (!id || !currentPath) return;
 
-  const trackEl = document.createElement("track");
-  trackEl.kind = "subtitles";
-  trackEl.label = subtitleTracks.find((t) => t.id === id)?.label || "subtitles";
-  trackEl.srclang = "en";
-  trackEl.default = true;
-  trackEl.src = `/api/subtitles/vtt?path=${encodeURIComponent(currentPath)}&id=${encodeURIComponent(id)}`;
-  player.appendChild(trackEl);
-
-  const enable = () => {
-    const list = player.textTracks;
-    for (let i = 0; i < list.length; i++) {
-      list[i].mode = i === list.length - 1 ? "showing" : "disabled";
-    }
-  };
-  trackEl.addEventListener("load", enable);
-  // Safari sometimes needs a tick after append
-  setTimeout(enable, 100);
+  const res = await fetch(
+    `/api/subtitles/vtt?path=${encodeURIComponent(currentPath)}&id=${encodeURIComponent(id)}`,
+    { credentials: "same-origin" }
+  );
+  if (!res.ok) {
+    console.warn("subtitle fetch failed", res.status);
+    return;
+  }
+  const text = await res.text();
+  subtitleCues = parseVtt(text);
+  syncSubtitleOverlay();
 }
 
 function loadPlaylist(url, { resumeAt = null, autoplay = true } = {}) {
@@ -350,20 +427,24 @@ async function playVideo(entry) {
   nowPlaying.textContent = entry.path;
   showPlayer();
   stopHlsPoll();
-  clearTextTracks();
+  clearSubtitles();
   populateSubSelect([]);
   player.playbackRate = Number(speedSelect.value) || 1;
 
   const subsPromise = loadSubtitlesFor(entry.path);
 
   if (!remux) {
+    player.removeAttribute("crossorigin");
     player.src = `/api/stream?path=${encodeURIComponent(entry.path)}`;
     player.play().catch(() => {});
     await subsPromise;
+    if (activeSubId) await applySubtitle(activeSubId);
+    else if (subSelect.value) await applySubtitle(subSelect.value);
     return;
   }
 
   try {
+    player.removeAttribute("crossorigin");
     const res = await fetch(`/api/hls/start?path=${encodeURIComponent(entry.path)}`, {
       credentials: "same-origin",
     });
@@ -380,6 +461,7 @@ async function playVideo(entry) {
 
     await loadPlaylist(`${body.playlist}?v=${hlsSegments}`);
     await subsPromise;
+    if (activeSubId) await applySubtitle(activeSubId);
   } catch (err) {
     console.error(err.message || "conversion failed");
     player.removeAttribute("src");
@@ -448,7 +530,11 @@ volume.addEventListener("input", () => {
 player.addEventListener("play", syncPlayButton);
 player.addEventListener("pause", syncPlayButton);
 player.addEventListener("ended", syncPlayButton);
-player.addEventListener("timeupdate", syncSeekBar);
+player.addEventListener("timeupdate", () => {
+  syncSeekBar();
+  syncSubtitleOverlay();
+});
+player.addEventListener("seeked", syncSubtitleOverlay);
 player.addEventListener("loadedmetadata", syncSeekBar);
 player.addEventListener("durationchange", syncSeekBar);
 player.addEventListener("click", () => togglePlay());
