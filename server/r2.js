@@ -33,8 +33,9 @@ function createR2Client() {
     },
     maxAttempts: 2,
     requestHandler: new NodeHttpHandler({
-      connectionTimeout: 5_000,
-      requestTimeout: 20_000,
+      connectionTimeout: 10_000,
+      // Large multipart uploads (multi‑GB MP4s) need long per-request budgets.
+      requestTimeout: 15 * 60_000,
     }),
   });
 }
@@ -110,11 +111,24 @@ function createR2Store() {
       token = res.IsTruncated ? res.NextContinuationToken : undefined;
     } while (token);
 
-    out.sort((a, b) => {
+    // Prefer MP4 over same-stem MKV/MOV (those need live HLS on the server).
+    const stemsWithMp4 = new Set(
+      out
+        .filter((e) => e.type === "video" && /\.mp4$/i.test(e.name))
+        .map((e) => e.name.replace(/\.mp4$/i, "").toLowerCase())
+    );
+    const filtered = out.filter((e) => {
+      if (e.type !== "video") return true;
+      if (!/\.(mkv|mov|m2ts|ts)$/i.test(e.name)) return true;
+      const stem = e.name.replace(/\.[^.]+$/, "").toLowerCase();
+      return !stemsWithMp4.has(stem);
+    });
+
+    filtered.sort((a, b) => {
       if (a.type !== b.type) return a.type === "dir" ? -1 : 1;
       return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
     });
-    return out;
+    return filtered;
   }
 
   async function headObject(relPath) {

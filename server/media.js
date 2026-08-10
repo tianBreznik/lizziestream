@@ -70,13 +70,26 @@ function listDirectory(root, relPath) {
       }
       return null;
     })
-    .filter(Boolean)
-    .sort((a, b) => {
-      if (a.type !== b.type) return a.type === "dir" ? -1 : 1;
-      return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
-    });
+    .filter(Boolean);
 
-  return entries;
+  const stemsWithMp4 = new Set(
+    entries
+      .filter((e) => e.type === "video" && /\.mp4$/i.test(e.name))
+      .map((e) => e.name.replace(/\.mp4$/i, "").toLowerCase())
+  );
+  const filtered = entries.filter((e) => {
+    if (e.type !== "video") return true;
+    if (!/\.(mkv|mov|m2ts|ts)$/i.test(e.name)) return true;
+    const stem = e.name.replace(/\.[^.]+$/, "").toLowerCase();
+    return !stemsWithMp4.has(stem);
+  });
+
+  filtered.sort((a, b) => {
+    if (a.type !== b.type) return a.type === "dir" ? -1 : 1;
+    return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+  });
+
+  return filtered;
 }
 
 module.exports = {

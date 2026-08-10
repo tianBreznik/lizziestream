@@ -1,4 +1,4 @@
-const { spawn } = require("child_process");
+const { spawn, execFileSync } = require("child_process");
 const path = require("path");
 const fs = require("fs");
 
@@ -12,6 +12,9 @@ const TEXT_SUB_CODECS = new Set([
   "mov_text",
   "text",
 ]);
+
+/** @type {string | null} */
+let videoEncoder = null;
 
 function remuxEnabled() {
   return process.env.REMUX_TO_MP4 !== "false";
@@ -33,6 +36,22 @@ function mp4SiblingPath(filePath) {
 function mp4SiblingRel(relPath) {
   const ext = path.extname(relPath);
   return relPath.slice(0, -ext.length) + ".mp4";
+}
+
+function detectVideoEncoder() {
+  if (videoEncoder) return videoEncoder;
+  try {
+    const help = execFileSync("ffmpeg", ["-hide_banner", "-encoders"], {
+      encoding: "utf8",
+      maxBuffer: 2 * 1024 * 1024,
+    });
+    videoEncoder = help.includes("h264_videotoolbox")
+      ? "h264_videotoolbox"
+      : "libx264";
+  } catch {
+    videoEncoder = "libx264";
+  }
+  return videoEncoder;
 }
 
 function runFfprobe(filePath) {
@@ -88,14 +107,14 @@ function planRemux(probe) {
   if (!video) return { ok: false, reason: "no video stream" };
 
   const vcodec = String(video.codec_name || "").toLowerCase();
-  if (vcodec !== "h264") {
-    return { ok: false, reason: `video codec ${vcodec || "unknown"} (need h264)` };
-  }
-
+  const copyVideo = vcodec === "h264";
   const acodec = audio ? String(audio.codec_name || "").toLowerCase() : null;
   const copyAudio = !audio || acodec === "aac";
+
   return {
     ok: true,
+    copyVideo,
+    vcodec,
     videoIndex: video.index,
     audioIndex: audio ? audio.index : null,
     copyAudio,
@@ -157,8 +176,8 @@ async function extractTextSubs(inputPath, outputBase, subtitleStreams) {
 }
 
 /**
- * Remux a browser-safe container to fragmented-friendly MP4 (stream copy when possible).
- * Returns null when the file should stay as-is (HEVC etc.).
+ * Produce a Safari-friendly MP4: stream-copy H.264, otherwise re-encode to H.264.
+ * Returns skipped when an MP4 sibling already exists.
  */
 async function remuxToMp4(inputPath) {
   if (!isRemuxSource(inputPath)) {
@@ -191,7 +210,38 @@ async function remuxToMp4(inputPath) {
   if (plan.audioIndex != null) {
     args.push("-map", `0:${plan.audioIndex}`);
   }
-  args.push("-c:v", "copy");
+
+  if (plan.copyVideo) {
+    args.push("-c:v", "copy");
+  } else {
+    const encoder = detectVideoEncoder();
+    // Prefer hardware encode, but fall back to libx264 for 10-bit HEVC / VT failures.
+    if (encoder === "h264_videotoolbox") {
+      args.push(
+        "-c:v",
+        "h264_videotoolbox",
+        "-b:v",
+        "5M",
+        "-allow_sw",
+        "1",
+        "-pix_fmt",
+        "yuv420p"
+      );
+    } else {
+      args.push(
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "22",
+        "-pix_fmt",
+        "yuv420p"
+      );
+    }
+    args.push("-tag:v", "avc1");
+  }
+
   if (plan.audioIndex != null) {
     if (plan.copyAudio) args.push("-c:a", "copy");
     else args.push("-c:a", "aac", "-ac", "2", "-b:a", "192k");
@@ -200,11 +250,43 @@ async function remuxToMp4(inputPath) {
   }
   args.push("-sn", "-movflags", "+faststart", tmpPath);
 
+  const mode = plan.copyVideo
+    ? plan.copyAudio
+      ? "copy"
+      : "audio→aac"
+    : `video ${plan.vcodec}→h264` + (plan.copyAudio ? "" : ", audio→aac");
   console.log(
-    `[remux] ${path.basename(inputPath)} → ${path.basename(outPath)}` +
-      (plan.copyAudio ? " (copy)" : " (audio→aac)")
+    `[remux] ${path.basename(inputPath)} → ${path.basename(outPath)} (${mode})`
   );
-  await runFfmpeg(args);
+  try {
+    await runFfmpeg(args);
+  } catch (err) {
+    if (plan.copyVideo || !args.includes("h264_videotoolbox")) throw err;
+    console.warn(
+      `[remux] videotoolbox failed, falling back to libx264:`,
+      err.message || err
+    );
+    try {
+      fs.unlinkSync(tmpPath);
+    } catch {
+      /* ignore */
+    }
+    const fallback = args.map((a) => a);
+    const vi = fallback.indexOf("h264_videotoolbox");
+    // Replace videotoolbox block: encoder + -b:v 5M -allow_sw 1
+    fallback.splice(vi, 1, "libx264");
+    const bi = fallback.indexOf("-b:v");
+    if (bi !== -1) fallback.splice(bi, 2); // -b:v 5M
+    const ai = fallback.indexOf("-allow_sw");
+    if (ai !== -1) fallback.splice(ai, 2); // -allow_sw 1
+    const pi = fallback.indexOf("-pix_fmt");
+    if (pi === -1) {
+      fallback.splice(fallback.indexOf("-tag:v"), 0, "-pix_fmt", "yuv420p");
+    }
+    const insertAt = fallback.indexOf("libx264") + 1;
+    fallback.splice(insertAt, 0, "-preset", "veryfast", "-crf", "22");
+    await runFfmpeg(fallback);
+  }
   fs.renameSync(tmpPath, outPath);
 
   const outputBase = outPath.slice(0, -path.extname(outPath).length);
@@ -224,6 +306,7 @@ async function remuxToMp4(inputPath) {
     outPath,
     deletedSource: deleteSourceEnabled(),
     subtitles: subs,
+    reencoded: !plan.copyVideo,
   };
 }
 
